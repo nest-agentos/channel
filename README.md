@@ -22,6 +22,8 @@ flowchart LR
 
 用户登录 NestOS 后，打开 **设置 → 消息通道**，选择项目和 Agent，点 **连接微信**，使用自己的微信扫描网页二维码，并在提示时输入手机微信上的 PIN。用户可以调整绑定的项目和 Agent、启用任务控制、重新配对或解除绑定。配对成功后由 httpd 接管收发，重启后恢复已绑定用户。
 
+Slack、Discord、Telegram 和 Microsoft Teams 的专属 Bot 同样从 **设置 → 消息通道** 管理，各平台可独立启用。部署、权限、平台安装和验证步骤见 [专属 Bot](./PERSONAL-BOTS.md)。
+
 每个用户的数据保存在 `<usersDir>/<userId>/.nestos/private/channel/`。其中 `state.key` 用于加密 `state/channel.sqlite` 中的微信凭据、项目和 Agent 设置、绑定、游标和消息上下文。此目录属于用户的物理数据包。迁移时先停止 httpd，随用户目录一起迁移，并保留文件权限。Web 文件管理器不读取这个私有目录。Channel 直接调用当前认证用户的应用运行时，无需额外客户端证书。
 
 ## 独立命令行模式

@@ -7,6 +7,8 @@ export interface Address {
 export interface InboundMessage extends Address {
     id: string;
     text?: string;
+    sentAt?: number;
+    senderName?: string;
     replyContext?: string;
 }
 

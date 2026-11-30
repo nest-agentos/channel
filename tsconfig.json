@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["core/**/*.ts", "plugins/wechat/**/*.ts", "test/**/*.test.ts", "config.ts"]
+  "include": ["core/**/*.ts", "plugins/wechat/**/*.ts", "plugins/bots/**/*.ts", "test/**/*.test.ts", "config.ts"]
 }

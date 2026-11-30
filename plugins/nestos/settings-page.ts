@@ -39,7 +39,7 @@ const englishCommands = [
     ['/help /h /menu /start /? ?', 'Show all commands'],
 ] as const;
 
-export function settingsPage(nonce: string, ownerId: string, english = false) {
+export function settingsPage(nonce: string, ownerId: string, english = false, navigation = '') {
     const copy = english ? en : zh, commands = english ? englishCommands : COMMAND_MENU;
     return `<!doctype html>
 <html lang="${english ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -50,9 +50,9 @@ form,section{display:grid;gap:13px}label{display:grid;gap:5px}label:has(input[ty
 select,input,button{font:inherit;padding:7px 10px;border:1px solid GrayText;border-radius:5px;background:Canvas;color:CanvasText}
 button{cursor:pointer}button:disabled{cursor:wait}button.primary{background:#176842;color:white;border-color:#176842}
 .actions{display:flex;gap:8px;flex-wrap:wrap}.status{min-height:1.5em;margin:0 0 12px}.error{color:light-dark(#a22323,#ff9191)}
-img{width:220px;height:220px;max-width:100%;background:white}p{margin:0 0 8px}section{margin-top:16px}[hidden]{display:none!important}
+nav{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}a{color:LinkText}img{width:220px;height:220px;max-width:100%;background:white}p{margin:0 0 8px}section{margin-top:16px}[hidden]{display:none!important}
 </style></head>
-<body><main data-owner="${ownerId}"><h1>${copy.title}</h1><p id="status" class="status" role="status">${copy.loading}</p><p id="error" class="error" role="alert"></p>
+<body><main data-owner="${ownerId}">${navigation}<h1>${copy.title}</h1><p id="status" class="status" role="status">${copy.loading}</p><p id="error" class="error" role="alert"></p>
 <form id="settings" hidden>
 <label>${copy.project}<select id="projects" required></select></label><label>${copy.agent}<select id="agents" required></select></label>
 <label><input id="controls" type="checkbox">${copy.controls}</label>
@@ -76,7 +76,7 @@ function settingsScript(copy: typeof zh) {
     const owner = document.querySelector('main')!.dataset.owner!;
     let pending: number | undefined, attempt = '', busy = false;
     const request = async (suffix = '', body?: object) => {
-        const response = await fetch('/api/channel' + suffix, {cache: 'no-store', method: body ? 'POST' : 'GET',
+        const response = await fetch('/api/channel' + suffix + (suffix.includes('?') ? '&' : '?') + 'platform=wechat', {cache: 'no-store', method: body ? 'POST' : 'GET',
             headers: {'Content-Type': 'application/json', 'X-NestOS-User': owner}, body: body && JSON.stringify(body)});
         const data = await response.json();
         if (!response.ok) throw new Error(data.error?.message ?? copy.failed);

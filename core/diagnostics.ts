@@ -7,9 +7,9 @@ export function errorCode(error: unknown, fallback: string): string {
     return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(code) ? code : fallback;
 }
 
-export function audit(stage: string, operationId: string, started: number, error?: unknown, code?: string): void {
+export function audit(stage: string, operationId: string, started: number, error?: unknown, code?: string, sourceOperationId?: string): void {
     console.error(JSON.stringify({operation: 'channel', stage, operationId, result: error ? 'failure' : 'success',
-        durationMs: Date.now() - started, code: code ?? (error ? errorCode(error, 'CHANNEL_FAILED') : undefined)}));
+        durationMs: Date.now() - started, sourceOperationId, code: code ?? (error ? errorCode(error, 'CHANNEL_FAILED') : undefined)}));
 }
 
 export function userReason(error: unknown, fallback: string): string {
