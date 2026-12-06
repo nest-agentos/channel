@@ -7,11 +7,17 @@ import {build} from 'esbuild';
 const channel = fileURLToPath(new URL('..', import.meta.url));
 const host = resolve(channel, '..');
 const outdir = resolve(channel, 'dist');
-const committed = process.argv.includes('--committed');
-const hostRevision = git(host, 'rev-parse', 'HEAD').trim();
-const channelRevision = git(channel, 'rev-parse', 'HEAD').trim();
-const dirty = committed ? changedFiles(host) : new Set();
-if (committed && git(channel, 'status', '--porcelain', '--untracked-files=normal').trim())
+const [captureFlag, captureHost, captureChannel, captureClean] = process.argv.slice(2);
+const captured = captureFlag === '--captured';
+const committed = captured ? captureClean === 'true' : process.argv.includes('--committed');
+const hostRevision = captured ? captureHost : git(host, 'rev-parse', 'HEAD').trim();
+const channelRevision = captured ? captureChannel : git(channel, 'rev-parse', 'HEAD').trim();
+if (captured && (!['true', 'false'].includes(captureClean)
+    || ![hostRevision, channelRevision].every(value => /^[a-f0-9]{40}$/.test(value ?? ''))))
+    throw new Error('Captured builds require exact host and Channel revisions and a clean-state flag.');
+const checked = committed && !captured;
+const dirty = checked ? changedFiles(host) : new Set();
+if (checked && git(channel, 'status', '--porcelain', '--untracked-files=normal').trim())
     throw new Error('Committed builds require a clean Channel checkout.');
 
 const result = await build({
@@ -19,9 +25,9 @@ const result = await build({
     outExtension: {'.js': '.mjs'}, bundle: true,
     platform: 'node', target: 'node24', format: 'esm', metafile: true, write: false,
     banner: {js: 'import {createRequire as bundleRequire} from "node:module"; const require = bundleRequire(import.meta.url);'},
-    plugins: committed ? [trackedHostSources()] : []
+    plugins: checked ? [trackedHostSources()] : []
 });
-if (committed) verifyInputs(Object.keys(result.metafile.inputs));
+if (checked) verifyInputs(Object.keys(result.metafile.inputs));
 await mkdir(outdir, {recursive: true});
 for (const file of result.outputFiles) await writeFile(file.path, file.contents);
 await writeFile(resolve(outdir, 'build.json'), JSON.stringify({channelRevision, hostRevision, committed}) + '\n');
