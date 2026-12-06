@@ -89,11 +89,17 @@ export class ChannelStore {
         });
     }
 
+    discardPending() {
+        this.put('context', null);
+        this.put('confirmation', null);
+        this.db.prepare("UPDATE turns SET state = 'completed' WHERE state != 'completed'").run();
+        this.db.prepare("UPDATE notifications SET state = 'rejected' WHERE state = 'queued'").run();
+    }
+
     unlink() {
         this.transaction(() => {
-            this.db.prepare("DELETE FROM kv WHERE key IN ('wechat','target','binding','context','confirmation','cursor','preferences','menuSeen','sessionChoices')").run();
-            this.db.prepare("UPDATE turns SET state = 'completed' WHERE state != 'completed'").run();
-            this.db.prepare("UPDATE notifications SET state = 'rejected' WHERE state = 'queued'").run();
+            this.discardPending();
+            this.db.prepare("DELETE FROM kv WHERE key IN ('wechat','bot','target','binding','context','confirmation','cursor','preferences','menuSeen','sessionChoices')").run();
         });
     }
 
@@ -110,7 +116,7 @@ export class ChannelStore {
         });
     }
 
-    private transaction<T>(work: () => T): T {
+    transaction<T>(work: () => T): T {
         this.db.exec('BEGIN IMMEDIATE');
         try {
             const result = work();

@@ -1,6 +1,6 @@
 import {randomBytes, randomUUID} from 'node:crypto';
 import {existsSync} from 'node:fs';
-import {lstat, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {link, lstat, mkdir, readFile, unlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {ApplicationClient} from '../../../shared/app-contracts/src/services.ts';
 import {ChannelStore} from '../../core/store.ts';
@@ -19,7 +19,7 @@ export interface HostedChannelOptions {
     openApplication(): Promise<ApplicationClient & {close(): Promise<void>}>;
     authorized(): Promise<boolean>;
 }
-interface Preferences {projectId: string; agentId: string; controls: boolean}
+export interface Preferences {projectId: string; agentId: string; controls: boolean}
 type Claim = (accountId: string, ownerId: string) => void;
 const TARGET = 'nestos-httpd';
 
@@ -184,17 +184,7 @@ export class HostedChannelUser {
 
     private async storage() {
         if (this.store) return this.store;
-        const {directory} = this.options, key = join(directory, 'state.key');
-        await mkdir(directory, {recursive: true, mode: 0o700});
-        const folder = await lstat(directory);
-        if (!folder.isDirectory() || (folder.mode & 0o077) || folder.uid !== process.getuid?.())
-            throw new ChannelError('CHANNEL_STATE_PERMISSIONS', 'Channel 私有目录权限应为 0700。');
-        try {await writeFile(key, randomBytes(32), {mode: 0o600, flag: 'wx'});}
-        catch (error) {if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;}
-        const info = await lstat(key);
-        if (!info.isFile() || (info.mode & 0o077) || info.uid !== process.getuid?.())
-            throw new ChannelError('CHANNEL_KEY_PERMISSIONS', 'Channel 密钥权限应为 0600。');
-        return this.store = new ChannelStore(join(directory, 'state'), await readFile(key));
+        return this.store = await openChannelStore(this.options.directory);
     }
 
     private serial(action: () => Promise<void>) {
@@ -203,4 +193,25 @@ export class HostedChannelUser {
         this.tail = operation.catch(() => {});
         return operation;
     }
+}
+
+export async function openChannelStore(directory: string, state = 'state') {
+    const key = join(directory, state + '.key');
+    await mkdir(directory, {recursive: true, mode: 0o700});
+    const folder = await lstat(directory);
+    if (!folder.isDirectory() || (folder.mode & 0o077) || folder.uid !== process.getuid?.())
+        throw new ChannelError('CHANNEL_STATE_PERMISSIONS', 'Channel 私有目录权限应为 0700。');
+    if (!existsSync(key)) await createStateKey(key);
+    const info = await lstat(key);
+    if (!info.isFile() || (info.mode & 0o077) || info.uid !== process.getuid?.())
+        throw new ChannelError('CHANNEL_KEY_PERMISSIONS', 'Channel 密钥权限应为 0600。');
+    return new ChannelStore(join(directory, state), await readFile(key));
+}
+
+async function createStateKey(key: string) {
+    const temporary = key + '.' + randomUUID();
+    await writeFile(temporary, randomBytes(32), {mode: 0o600, flag: 'wx', flush: true});
+    try {await link(temporary, key);}
+    catch (error) {if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;}
+    finally {await unlink(temporary);}
 }

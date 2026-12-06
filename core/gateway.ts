@@ -47,9 +47,14 @@ export class ChannelGateway implements ChannelIngress {
         return binding;
     }
 
+    operationId(message: InboundMessage) {
+        return stableId(this.adapter().id, message.accountId, message.conversationId, message.senderId, message.id);
+    }
+
     async receive(message: InboundMessage, signal: AbortSignal): Promise<void> {
+        signal.throwIfAborted();
         const binding = this.binding(), started = Date.now();
-        const id = stableId(this.adapter().id, message.accountId, message.conversationId, message.senderId, message.id);
+        const id = this.operationId(message);
         if (!matches(binding, message)) {audit('authorize', id, started, true, 'CHANNEL_SENDER_DENIED'); return;}
         if (!message.replyContext) {audit('authorize', id, started, true, 'CHANNEL_CONTEXT_MISSING'); return;}
         const context = message.replyContext;
@@ -65,7 +70,7 @@ export class ChannelGateway implements ChannelIngress {
         const reply = await this.reply(binding, text, id, menu, started, signal);
         const base = typeof reply === 'string' ? reply : reply.text;
         const content = showWelcome ? base + '\n\n' + actionMenu(this.scope.controls) : base;
-        if (await this.send(binding, context, content, stableId(id, 'ack'), signal)) {
+        if (await this.send(binding, context, content, stableId(id, 'ack'), signal, id)) {
             if (menu || showWelcome) this.store.put('menuSeen', true);
             if (typeof reply !== 'string') this.store.put('sessionChoices', reply.choices);
         }
@@ -95,10 +100,10 @@ export class ChannelGateway implements ChannelIngress {
         return actionMenu(this.scope.controls, session);
     }
 
-    private async send(binding: Binding, context: string, text: string, id: string, signal: AbortSignal): Promise<boolean> {
+    private async send(binding: Binding, context: string, text: string, id: string, signal: AbortSignal, sourceOperationId?: string): Promise<boolean> {
         const started = Date.now();
-        try {await this.adapter().send(binding.address, text, context, id, signal); audit('deliver', id, started); return true;}
-        catch (error) {if (!signal.aborted) audit('deliver', id, started, error); return false;}
+        try {await this.adapter().send(binding.address, text, context, id, signal); audit('deliver', id, started, undefined, undefined, sourceOperationId); return true;}
+        catch (error) {if (!signal.aborted) audit('deliver', id, started, error, undefined, sourceOperationId); return false;}
     }
 
     private dispatch(binding: Binding, input: string, id: string): Promise<CommandReply> {
@@ -248,9 +253,9 @@ export class ChannelGateway implements ChannelIngress {
         return result ? [result.status, result.text].filter(Boolean).join('\n') : saved?.state === 'accepted' ? '已受理，等待执行记录。' : '提交结果仍未确认。';
     }
 
-    async watch(signal: AbortSignal) {
+    async watch(signal: AbortSignal, enabled = () => true) {
         while (!signal.aborted) {
-            try {await this.refresh(signal);}
+            try {if (enabled()) await this.refresh(signal);}
             catch (error) {if (!signal.aborted) audit('observe', 'channel', Date.now(), error);}
             await delay(8000, undefined, {signal}).catch(() => {});
         }
@@ -301,7 +306,7 @@ export class ChannelGateway implements ChannelIngress {
         if (result.terminal) this.store.complete(turn.id);
         const status = result.status === 'waiting' ? '等待交互。请用 /approvals 查看审批，或在 NestOS 中回答交互请求。' : '执行状态：' + result.status;
         const reply = [status, FINAL + ' ' + turn.id, this.app.sessionLink?.(turn.sessionId), result.terminal ? result.text : undefined].filter(Boolean).join('\n');
-        await this.send(binding, context, reply, stableId(turn.id, result.status), signal);
+        await this.send(binding, context, reply, stableId(turn.id, result.status), signal, turn.id);
     }
 }
 
